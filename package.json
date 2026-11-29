@@ -10,5 +10,7 @@
     "start": "node api/local.js",
     "check": "node --check api/webhook.js && node --check api/setup.js && node --check api/setup-page.js && node --check lib/bot.js && node --check lib/telegram.js && node --check lib/downloader.js"
   },
-  "dependencies": {}
+  "dependencies": {
+    "ffmpeg-static": "5.2.0"
+  }
 }
