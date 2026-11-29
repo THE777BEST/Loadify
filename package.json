@@ -1,0 +1,14 @@
+{
+  "name": "loadify-telegram-bot",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Serverless Telegram media downloader bot for Vercel",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node api/local.js",
+    "check": "node --check api/webhook.js && node --check lib/downloader.js"
+  },
+  "dependencies": {}
+}
