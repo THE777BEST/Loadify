@@ -7,8 +7,13 @@ function safeEqual(a, b) {
   return left.length === right.length && crypto.timingSafeEqual(left, right);
 }
 
+function getWebhookSecret(token) {
+  return crypto.createHmac("sha256", token).update("loadify:telegram-webhook:v1").digest("hex");
+}
+
 module.exports = async function webhook(req, res) {
   if (req.method !== "POST") {
+    res.setHeader("Allow", "POST");
     res.status(405).json({ ok: false, error: "Method not allowed" });
     return;
   }
@@ -19,8 +24,8 @@ module.exports = async function webhook(req, res) {
     return;
   }
 
-  const expectedSecret = process.env.TELEGRAM_WEBHOOK_SECRET;
-  if (expectedSecret && !safeEqual(req.headers["x-telegram-bot-api-secret-token"], expectedSecret)) {
+  const expectedSecret = getWebhookSecret(token);
+  if (!safeEqual(req.headers["x-telegram-bot-api-secret-token"], expectedSecret)) {
     res.status(401).json({ ok: false, error: "Unauthorized webhook" });
     return;
   }
