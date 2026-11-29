@@ -1,9 +1,7 @@
 const crypto = require("node:crypto");
 
-function safeEqual(a, b) {
-  const left = Buffer.from(String(a || ""));
-  const right = Buffer.from(String(b || ""));
-  return left.length === right.length && crypto.timingSafeEqual(left, right);
+function getWebhookSecret(token) {
+  return crypto.createHmac("sha256", token).update("loadify:telegram-webhook:v1").digest("hex");
 }
 
 module.exports = async function setup(req, res) {
@@ -13,21 +11,14 @@ module.exports = async function setup(req, res) {
   }
 
   const token = process.env.TELEGRAM_BOT_TOKEN;
-  const secret = process.env.TELEGRAM_WEBHOOK_SECRET;
-  if (!token || !secret) {
-    return res.status(500).json({ ok: false, error: "Bot token or webhook secret is not configured" });
+  if (!token) {
+    return res.status(500).json({ ok: false, error: "TELEGRAM_BOT_TOKEN is not configured" });
   }
 
-  if (!safeEqual(req.headers["x-setup-secret"], secret)) {
-    return res.status(401).json({ ok: false, error: "Unauthorized" });
-  }
-
-  const host = String(req.headers.host || "");
-  if (!/^[a-z0-9.-]+$/i.test(host) || !host.endsWith(".vercel.app")) {
-    return res.status(400).json({ ok: false, error: "Unexpected deployment host" });
-  }
-
-  const baseUrl = `https://${host}`;
+  // Use the fixed production hostname: callers cannot redirect the bot webhook
+  // by spoofing the Host header or selecting an arbitrary preview deployment.
+  const baseUrl = "https://loadify-bbest.vercel.app";
+  const secret = getWebhookSecret(token);
   const api = `https://api.telegram.org/bot${token}`;
 
   try {
