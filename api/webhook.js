@@ -1,0 +1,28 @@
+const { handleUpdate } = require("../lib/bot");
+
+module.exports = async function webhook(req, res) {
+  if (req.method !== "POST") {
+    res.status(405).json({ ok: false, error: "Method not allowed" });
+    return;
+  }
+
+  const token = process.env.TELEGRAM_BOT_TOKEN;
+  if (!token) {
+    res.status(500).json({ ok: false, error: "TELEGRAM_BOT_TOKEN is not configured" });
+    return;
+  }
+
+  const expectedSecret = process.env.TELEGRAM_WEBHOOK_SECRET;
+  if (expectedSecret && req.headers["x-telegram-bot-api-secret-token"] !== expectedSecret) {
+    res.status(401).json({ ok: false, error: "Unauthorized webhook" });
+    return;
+  }
+
+  try {
+    await handleUpdate(req.body, token);
+    res.status(200).json({ ok: true });
+  } catch (error) {
+    console.error("Webhook error:", error?.stack || error);
+    res.status(200).json({ ok: true, warning: "Update processing failed" });
+  }
+};
