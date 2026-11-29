@@ -1,4 +1,11 @@
+const crypto = require("node:crypto");
 const { handleUpdate } = require("../lib/bot");
+
+function safeEqual(a, b) {
+  const left = Buffer.from(String(a || ""));
+  const right = Buffer.from(String(b || ""));
+  return left.length === right.length && crypto.timingSafeEqual(left, right);
+}
 
 module.exports = async function webhook(req, res) {
   if (req.method !== "POST") {
@@ -13,7 +20,7 @@ module.exports = async function webhook(req, res) {
   }
 
   const expectedSecret = process.env.TELEGRAM_WEBHOOK_SECRET;
-  if (expectedSecret && req.headers["x-telegram-bot-api-secret-token"] !== expectedSecret) {
+  if (expectedSecret && !safeEqual(req.headers["x-telegram-bot-api-secret-token"], expectedSecret)) {
     res.status(401).json({ ok: false, error: "Unauthorized webhook" });
     return;
   }
