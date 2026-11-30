@@ -4,7 +4,7 @@
   "private": true,
   "description": "Serverless Telegram media downloader bot for Vercel",
   "engines": {
-    "node": ">=20"
+    "node": "26.x"
   },
   "scripts": {
     "start": "node api/local.js",
