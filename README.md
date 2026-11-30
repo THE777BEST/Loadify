@@ -48,6 +48,23 @@ Do not paste access tokens into Telegram or commit them to GitHub.
 4. Deploy the project.
 5. Open `https://<your-vercel-domain>/api/setup-page` to register the Telegram webhook. The page calls the setup endpoint automatically.
 
+## Run on your own computer (recommended for YouTube)
+
+YouTube blocks Vercel's datacenter IPs, but accepts normal home connections. The same bot can run locally with Telegram long polling, so no proxy is needed.
+
+1. Install [Node.js](https://nodejs.org) 20 or newer.
+2. `git clone https://github.com/THE777BEST/Loadify.git && cd Loadify && npm install`
+3. Copy `.env.example` to `.env` and set `TELEGRAM_BOT_TOKEN`.
+4. `npm start` and leave the window open.
+
+yt-dlp is found on your `PATH`, or downloaded automatically for Windows, macOS, Linux and ARM and refreshed every 12 hours. Optional settings in `.env`:
+
+- `YTDLP_COOKIES_FILE` - path to a Netscape cookies file (no size limit, unlike an environment variable).
+- `YTDLP_PATH` - use a specific yt-dlp binary.
+- `LOCAL_MAX_PARALLEL` - simultaneous downloads (default 2).
+
+Telegram allows only one of webhook or polling. `npm start` deletes the webhook, so the Vercel deployment stops receiving messages. To switch back, stop the local bot and open `https://<your-vercel-domain>/api/setup-page`.
+
 ## Important limitations
 
 - The direct extractor only handles direct media URLs and pages exposing standard Open Graph / Twitter video metadata. It is not a universal social-media extractor.
