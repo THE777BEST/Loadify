@@ -28,11 +28,36 @@ jobs:
           curl -fL --retry 3 https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux -o /tmp/yt-dlp
           chmod +x /tmp/yt-dlp
           /tmp/yt-dlp --version
-      - name: Test the supplied YouTube URL with available player clients
+      - name: Test the supplied YouTube URL with PO Token and fallback clients
         timeout-minutes: 5
         run: |
           set +e
           URL="https://youtu.be/_o0arl1VhNk"
+          TOKEN="$(node -e 'require("./lib/youtube-po-token").getYoutubePoToken("_o0arl1VhNk").then(t => process.stdout.write(t)).catch(e => { console.error(e.message); process.exit(1); })')"
+          if [ -n "$TOKEN" ]; then
+            echo "PO_TOKEN_GENERATION=PASS"
+            echo "===== YouTube smoke test: mweb + video-bound PO Token ====="
+            /tmp/yt-dlp \
+              --no-playlist --no-progress --socket-timeout 20 \
+              --retries 1 --fragment-retries 1 --extractor-retries 1 \
+              --js-runtimes node --max-filesize 45M \
+              --format "best[ext=mp4]/best" \
+              --extractor-args "youtube:player_client=mweb;po_token=mweb.gvs+$TOKEN" \
+              --output "/tmp/loadify-youtube-smoke.%(ext)s" "$URL"
+            STATUS=$?
+            if [ "$STATUS" -eq 0 ]; then
+              FILE="$(find /tmp -maxdepth 1 -type f -name 'loadify-youtube-smoke.*' | head -n 1)"
+              if [ -n "$FILE" ] && [ -s "$FILE" ]; then
+                echo "YOUTUBE_SMOKE_TEST=PASS CLIENT=mweb+PO_TOKEN SIZE_BYTES=$(stat -c%s "$FILE")"
+                exit 0
+              fi
+            fi
+            rm -f /tmp/loadify-youtube-smoke.*
+            echo "YOUTUBE_SMOKE_TEST=FAIL CLIENT=mweb+PO_TOKEN EXIT=$STATUS"
+          else
+            echo "PO_TOKEN_GENERATION=FAIL"
+          fi
+
           for CLIENT in default web_safari web_embedded; do
             echo "===== YouTube smoke test: $CLIENT ====="
             ARGS=()
