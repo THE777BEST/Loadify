@@ -12,7 +12,7 @@ Telegram media downloader bot built for Vercel Node.js Functions.
   3. Keep the alternate extractor as a fallback in both cases
 - Exact hostname matching for platform detection; lookalike domains are not treated as supported platforms
 - Prefers H.264/AAC MP4 where available, with safe format fallbacks
-- YouTube tries the default extractor, then `web_safari` (HLS, which currently avoids GVS PO Tokens for its HLS formats), then `web_embedded` for videos that allow embedding
+- YouTube tries the default extractor, then generates a video-bound WebPO token for the `mweb` client, then falls back to `web_safari` HLS and `web_embedded`
 - Instagram profile URLs can return the latest active Stories (up to 10) from the connected Business/Creator account via Meta Graph API
 - Bundled FFmpeg converts non-MP4 videos to H.264/AAC MP4 when possible
 - Temporary files and cookie files are removed after use
@@ -52,7 +52,7 @@ Do not paste access tokens into Telegram or commit them to GitHub.
 - The direct extractor only handles direct media URLs and pages exposing standard Open Graph / Twitter video metadata. It is not a universal social-media extractor.
 - Platform recognition only selects the extraction order; it does not guarantee that a platform will allow downloads. yt-dlp support, public access, cookies, and platform-side restrictions still apply.
 - yt-dlp is best-effort. Some platforms require authentication, browser challenges, signatures, or additional dependencies.
-- YouTube may block requests from datacenter IP addresses. Some formats also require PO Tokens. The `web_safari` fallback can use HLS formats that currently do not require GVS PO Tokens, but YouTube can change this behavior and it may not expose every format. The final `web_embedded` fallback only works for videos that allow embedding; it is not a general workaround for private, restricted, or non-embeddable videos. A valid PO Token provider may still be needed for other formats, and neither tokens nor cookies guarantee access from a blocked datacenter IP.
+- YouTube may block requests from datacenter IP addresses. Loadify now generates a per-video WebPO token using `bgutils-js` and supplies it to yt-dlp's `mweb` client. This may restore formats that require a GVS PO Token, but it does not guarantee access from a datacenter IP that YouTube has blocked. `web_safari` HLS is a further fallback; YouTube can change its behavior or withhold formats. `web_embedded` only works for videos that allow embedding. Cookies may still be needed for account restrictions, and neither tokens nor cookies guarantee access from a blocked IP.
 - yt-dlp failure output is now preserved in Vercel runtime logs; the bot gives more specific messages for bot checks, PO Token failures, and JavaScript challenge errors.
 - Vercel functions have finite execution time and temporary storage. Large or long downloads may time out.
 - The bot uses Telegram's hosted Bot API, so uploads are limited to 50 MB. The default 45 MB download cap leaves room for the multipart upload.
