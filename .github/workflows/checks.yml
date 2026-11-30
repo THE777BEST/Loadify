@@ -21,3 +21,41 @@ jobs:
         run: npm test
       - name: Check JavaScript syntax
         run: npm run check
+      - name: Install yt-dlp and FFmpeg for YouTube smoke test
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          curl -fL --retry 3 https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux -o /tmp/yt-dlp
+          chmod +x /tmp/yt-dlp
+          /tmp/yt-dlp --version
+      - name: Test the supplied YouTube URL with available player clients
+        timeout-minutes: 5
+        run: |
+          set +e
+          URL="https://youtu.be/_o0arl1VhNk"
+          for CLIENT in default web_safari web_embedded; do
+            echo "===== YouTube smoke test: $CLIENT ====="
+            ARGS=()
+            if [ "$CLIENT" != "default" ]; then
+              ARGS+=(--extractor-args "youtube:player_client=$CLIENT")
+            fi
+            /tmp/yt-dlp \
+              --no-playlist --no-progress --socket-timeout 20 \
+              --retries 1 --fragment-retries 1 --extractor-retries 1 \
+              --js-runtimes node --max-filesize 45M \
+              --format "best[ext=mp4]/best" \
+              --output "/tmp/loadify-youtube-smoke.%(ext)s" \
+              "${ARGS[@]}" "$URL"
+            STATUS=$?
+            if [ "$STATUS" -eq 0 ]; then
+              FILE="$(find /tmp -maxdepth 1 -type f -name 'loadify-youtube-smoke.*' | head -n 1)"
+              if [ -n "$FILE" ] && [ -s "$FILE" ]; then
+                echo "YOUTUBE_SMOKE_TEST=PASS CLIENT=$CLIENT SIZE_BYTES=$(stat -c%s "$FILE")"
+                exit 0
+              fi
+            fi
+            rm -f /tmp/loadify-youtube-smoke.*
+            echo "YOUTUBE_SMOKE_TEST=FAIL CLIENT=$CLIENT EXIT=$STATUS"
+          done
+          echo "YOUTUBE_SMOKE_TEST=FAILED_ALL_CLIENTS"
+          exit 1
