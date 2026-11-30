@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { detectPlatform } = require("../lib/platforms");
+const { detectPlatform, getExtractorOrder } = require("../lib/platforms");
 
 test("detects supported platforms on their real domains and subdomains", () => {
   const cases = [
@@ -30,4 +30,11 @@ test("does not classify lookalike or unrelated domains", () => {
   for (const url of cases) {
     assert.equal(detectPlatform(url), null, url);
   }
+});
+
+
+test("chooses yt-dlp first for known social platforms and direct first for generic links", () => {
+  assert.deepEqual(getExtractorOrder("https://www.youtube.com/watch?v=abc"), ["yt-dlp", "direct"]);
+  assert.deepEqual(getExtractorOrder("https://www.instagram.com/reel/abc/"), ["yt-dlp", "direct"]);
+  assert.deepEqual(getExtractorOrder("https://cdn.example.com/video.mp4"), ["direct", "yt-dlp"]);
 });
