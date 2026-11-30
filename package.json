@@ -14,6 +14,7 @@
   "dependencies": {
     "ffmpeg-static": "5.2.0",
     "bgutils-js": "4.0.3",
-    "jsdom": "31.0.1"
+    "jsdom": "31.0.1",
+    "undici": "8.14.0"
   }
 }
