@@ -44,6 +44,7 @@ Do not paste access tokens into Telegram or commit them to GitHub.
 3. Optional settings:
    - `MAX_DOWNLOAD_MB` — maximum downloaded file size in MB (default: 45)
    - `YTDLP_COOKIES` — optional Netscape-format cookies for sites that require authentication. Treat this as a sensitive session credential; never commit it or share it.
+   - `YTDLP_PROXY` — optional sticky residential HTTP(S)/SOCKS5 proxy URL. The same proxy is used for PO Token generation and yt-dlp media requests; a rotating proxy that changes IP mid-download can invalidate the video-bound token. Store credentials as an encrypted Vercel environment variable.
 4. Deploy the project.
 5. Open `https://<your-vercel-domain>/api/setup-page` to register the Telegram webhook. The page calls the setup endpoint automatically.
 
@@ -52,7 +53,7 @@ Do not paste access tokens into Telegram or commit them to GitHub.
 - The direct extractor only handles direct media URLs and pages exposing standard Open Graph / Twitter video metadata. It is not a universal social-media extractor.
 - Platform recognition only selects the extraction order; it does not guarantee that a platform will allow downloads. yt-dlp support, public access, cookies, and platform-side restrictions still apply.
 - yt-dlp is best-effort. Some platforms require authentication, browser challenges, signatures, or additional dependencies.
-- YouTube may block requests from datacenter IP addresses. Loadify now generates a per-video WebPO token using `bgutils-js` and supplies it to yt-dlp's `mweb` client. This may restore formats that require a GVS PO Token, but it does not guarantee access from a datacenter IP that YouTube has blocked. `web_safari` HLS is a further fallback; YouTube can change its behavior or withhold formats. `web_embedded` only works for videos that allow embedding. Cookies may still be needed for account restrictions, and neither tokens nor cookies guarantee access from a blocked IP.
+- YouTube may block requests from datacenter IP addresses. Loadify now generates a per-video WebPO token using `bgutils-js` and supplies it to yt-dlp's `mweb` client. This may restore formats that require a GVS PO Token, but it does not guarantee access from a datacenter IP that YouTube has blocked. If the server IP is blocked, configure a sticky residential proxy with `YTDLP_PROXY` so token generation and media requests leave through the same IP. `web_safari` HLS is a further fallback; YouTube can change its behavior or withhold formats. `web_embedded` only works for videos that allow embedding. Cookies may still be needed for account restrictions, and neither tokens nor cookies guarantee access from a blocked IP.
 - yt-dlp failure output is now preserved in Vercel runtime logs; the bot gives more specific messages for bot checks, PO Token failures, and JavaScript challenge errors.
 - Vercel functions have finite execution time and temporary storage. Large or long downloads may time out.
 - The bot uses Telegram's hosted Bot API, so uploads are limited to 50 MB. The default 45 MB download cap leaves room for the multipart upload.
