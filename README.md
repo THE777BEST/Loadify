@@ -6,9 +6,11 @@ Telegram media downloader bot built for Vercel Node.js Functions.
 
 - Telegram webhook endpoint: `/api/webhook`
 - `/start`, `/help`, and `/about` commands
-- Two-stage downloader:
-  1. Direct media / Open Graph metadata extractor
-  2. yt-dlp Linux binary fallback, downloaded into `/tmp` on demand
+- Platform-aware two-stage downloader:
+  1. For recognized YouTube, Instagram, TikTok, and X/Twitter URLs, try yt-dlp first to avoid mistaking preview metadata for the original media
+  2. For other links, use the direct media / Open Graph metadata extractor first
+  3. Keep the alternate extractor as a fallback in both cases
+- Exact hostname matching for platform detection; lookalike domains are not treated as supported platforms
 - Prefers H.264/AAC MP4 where available, with safe format fallbacks
 - Bundled FFmpeg converts non-MP4 videos to H.264/AAC MP4 when possible
 - Temporary files and cookie files are removed after use
@@ -29,6 +31,7 @@ Telegram media downloader bot built for Vercel Node.js Functions.
 ## Important limitations
 
 - The direct extractor only handles direct media URLs and pages exposing standard Open Graph / Twitter video metadata. It is not a universal social-media extractor.
+- Platform recognition only selects the extraction order; it does not guarantee that a platform will allow downloads. yt-dlp support, public access, cookies, and platform-side restrictions still apply.
 - yt-dlp is best-effort. Some platforms require authentication, browser challenges, signatures, or additional dependencies.
 - YouTube may block requests from datacenter IP addresses. Cookies can sometimes help, but do not guarantee access.
 - Vercel functions have finite execution time and temporary storage. Large or long downloads may time out.
