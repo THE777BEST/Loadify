@@ -13,10 +13,28 @@ Telegram media downloader bot built for Vercel Node.js Functions.
 - Exact hostname matching for platform detection; lookalike domains are not treated as supported platforms
 - Prefers H.264/AAC MP4 where available, with safe format fallbacks
 - YouTube has a second `web_embedded` extraction attempt for public videos that allow embedding
+- Instagram profile URLs can return the latest active Stories (up to 10) from the connected Business/Creator account via Meta Graph API
 - Bundled FFmpeg converts non-MP4 videos to H.264/AAC MP4 when possible
 - Temporary files and cookie files are removed after use
 - Webhook secret is derived server-side from the bot token; no separate webhook secret is required
 - No Apify dependency and no bot token in source code
+
+## Instagram Stories (optional)
+
+The profile-link feature uses Meta's official Instagram Graph API. It can read Stories only for the Instagram professional account (Business or Creator) that has authorized and is connected to the Meta app. It does **not** retrieve Stories from arbitrary users' profiles.
+
+1. Create/configure a Meta app with Instagram Graph API using Facebook Login.
+2. Connect the Business/Creator Instagram account to a Facebook Page managed by the authorizing Facebook user.
+3. Grant the app the required Instagram/Page read permissions (commonly `instagram_basic`, `pages_show_list`, and `pages_read_engagement`) and generate a Page access token for the connected Page.
+4. In Vercel → Project → Settings → Environment Variables, set:
+   - `INSTAGRAM_ACCESS_TOKEN` — Page access token (keep it private)
+   - `INSTAGRAM_USER_ID` — connected Instagram User ID
+   - `INSTAGRAM_GRAPH_API_VERSION` — optional; defaults to `v27.0`
+5. Redeploy the project after adding the variables.
+
+Then send the connected account's profile URL to the bot. Loadify checks the account username against the connected account, fetches active Stories, filters to the last 24 hours, and sends up to the 10 newest image/video items. Stories are not available when the connected account has none active. Private or unrelated profiles are not fetched.
+
+Do not paste access tokens into Telegram or commit them to GitHub.
 
 ## Deploy to Vercel
 
