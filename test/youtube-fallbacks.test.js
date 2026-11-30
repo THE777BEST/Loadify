@@ -25,10 +25,11 @@ test("YouTube fallback plan tries default, video-bound mweb PO Token, Safari HLS
 
 test("YouTube fallback timeouts fit within the 300-second function budget", () => {
   const plan = getYouTubeFallbackPlan();
-  const explicitTimeouts = plan.slice(1).map(item => item.options.timeoutMs);
+  const timeouts = plan.map(item => item.options.timeoutMs);
 
-  assert.deepEqual(explicitTimeouts, [70000, 45000, 45000]);
-  assert.ok(explicitTimeouts.reduce((sum, timeout) => sum + timeout, 0) <= 160000);
+  assert.deepEqual(timeouts, [65000, 65000, 35000, 35000]);
+  // Reserve 75 seconds for cold binary download, token generation and optional FFmpeg conversion.
+  assert.ok(timeouts.reduce((sum, timeout) => sum + timeout, 0) + 75000 <= 300000);
 });
 
 test("extracts video IDs from supported YouTube URL forms", () => {
