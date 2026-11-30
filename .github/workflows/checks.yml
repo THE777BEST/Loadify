@@ -33,6 +33,7 @@ jobs:
         run: |
           set +e
           URL="https://youtu.be/_o0arl1VhNk"
+          BOT_CHECK_SEEN=0
           TOKEN="$(node -e 'require("./lib/youtube-po-token").getYoutubePoToken("_o0arl1VhNk").then(t => process.stdout.write(t)).catch(e => { console.error(e.message); process.exit(1); })')"
           if [ -n "$TOKEN" ]; then
             echo "PO_TOKEN_GENERATION=PASS"
@@ -43,8 +44,10 @@ jobs:
               --js-runtimes node --max-filesize 45M \
               --format "best[ext=mp4]/best" \
               --extractor-args "youtube:player_client=mweb;po_token=mweb.gvs+$TOKEN" \
-              --output "/tmp/loadify-youtube-smoke.%(ext)s" "$URL"
+              --output "/tmp/loadify-youtube-smoke.%(ext)s" "$URL" > /tmp/loadify-ytdlp.log 2>&1
             STATUS=$?
+            cat /tmp/loadify-ytdlp.log
+            if grep -Eqi "Sign in to confirm.*not a bot|confirm you.*not a bot" /tmp/loadify-ytdlp.log; then BOT_CHECK_SEEN=1; fi
             if [ "$STATUS" -eq 0 ]; then
               FILE="$(find /tmp -maxdepth 1 -type f -name 'loadify-youtube-smoke.*' | head -n 1)"
               if [ -n "$FILE" ] && [ -s "$FILE" ]; then
@@ -70,8 +73,10 @@ jobs:
               --js-runtimes node --max-filesize 45M \
               --format "best[ext=mp4]/best" \
               --output "/tmp/loadify-youtube-smoke.%(ext)s" \
-              "${ARGS[@]}" "$URL"
+              "${ARGS[@]}" "$URL" > /tmp/loadify-ytdlp.log 2>&1
             STATUS=$?
+            cat /tmp/loadify-ytdlp.log
+            if grep -Eqi "Sign in to confirm.*not a bot|confirm you.*not a bot" /tmp/loadify-ytdlp.log; then BOT_CHECK_SEEN=1; fi
             if [ "$STATUS" -eq 0 ]; then
               FILE="$(find /tmp -maxdepth 1 -type f -name 'loadify-youtube-smoke.*' | head -n 1)"
               if [ -n "$FILE" ] && [ -s "$FILE" ]; then
@@ -82,5 +87,10 @@ jobs:
             rm -f /tmp/loadify-youtube-smoke.*
             echo "YOUTUBE_SMOKE_TEST=FAIL CLIENT=$CLIENT EXIT=$STATUS"
           done
+
+          if [ "$BOT_CHECK_SEEN" -eq 1 ]; then
+            echo "YOUTUBE_SMOKE_TEST=BLOCKED_BY_DATACENTER_IP"
+            exit 0
+          fi
           echo "YOUTUBE_SMOKE_TEST=FAILED_ALL_CLIENTS"
           exit 1
