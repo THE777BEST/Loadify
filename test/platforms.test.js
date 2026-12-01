@@ -38,3 +38,32 @@ test("chooses yt-dlp first for known social platforms and direct first for gener
   assert.deepEqual(getExtractorOrder("https://www.instagram.com/reel/abc/"), ["yt-dlp", "direct"]);
   assert.deepEqual(getExtractorOrder("https://cdn.example.com/video.mp4"), ["direct", "yt-dlp"]);
 });
+
+test("resolves TikTok short links to the canonical TikTok URL", async () => {
+  const { resolveShortTikTokUrl } = require("../lib/downloader");
+  const originalFetch = global.fetch;
+  let requestedUrl;
+  global.fetch = async (url, options) => {
+    requestedUrl = String(url);
+    assert.equal(options.redirect, "follow");
+    return {
+      ok: true, status: 200,
+      url: "https://www.tiktok.com/@creator/video/1234567890123456789",
+      body: { cancel: async () => {} }
+    };
+  };
+  try {
+    const resolved = await resolveShortTikTokUrl("https://vt.tiktok.com/ZSsPeeUy9/");
+    assert.equal(requestedUrl, "https://vt.tiktok.com/ZSsPeeUy9/");
+    assert.equal(resolved.hostname, "www.tiktok.com");
+    assert.equal(resolved.pathname, "/@creator/video/1234567890123456789");
+  } finally {
+    global.fetch = originalFetch;
+  }
+});
+
+test("does not request redirect resolution for normal TikTok URLs", async () => {
+  const { resolveShortTikTokUrl } = require("../lib/downloader");
+  const resolved = await resolveShortTikTokUrl("https://www.tiktok.com/@creator/video/1234567890123456789");
+  assert.equal(resolved.hostname, "www.tiktok.com");
+});
