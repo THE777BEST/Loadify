@@ -20,7 +20,7 @@ jobs:
         run: |
           set -uo pipefail
           python -m pip install --upgrade yt-dlp
-          URL='https://www.instagram.com/reel/DgUnfggxn_w/'
+          URL='https://www.instagram.com/reel/DgUnfggxn_w/?hvrq=MWZmY2I1bDZ6b3h3eg=='
           echo "Checking public Reel metadata only; no media is downloaded."
           yt-dlp --ignore-config --no-warnings --skip-download --dump-single-json --no-playlist "$URL" > reel.json 2> reel.stderr
           STATUS=$?
