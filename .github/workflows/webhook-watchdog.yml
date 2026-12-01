@@ -1,0 +1,44 @@
+name: Telegram webhook watchdog
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: telegram-webhook-watchdog
+  cancel-in-progress: true
+
+jobs:
+  ensure-webhook:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Re-register Telegram webhook and verify response
+        shell: bash
+        run: |
+          set -euo pipefail
+          response="$(curl --silent --show-error --fail-with-body \
+            --request POST \
+            --max-time 25 \
+            https://loadify-bbest.vercel.app/api/setup)"
+          printf '%s\n' "$response"
+          node -e '
+            const result = JSON.parse(process.argv[1]);
+            if (!result.ok) {
+              console.error("Webhook setup failed:", result.error || result.stage || "unknown error");
+              process.exit(1);
+            }
+            if (!result.webhook?.url?.endsWith("/api/webhook")) {
+              console.error("Unexpected webhook URL:", result.webhook?.url || "missing");
+              process.exit(1);
+            }
+            console.log("Webhook registered:", result.webhook.url);
+            console.log("Pending updates:", result.webhook.pending_update_count);
+            if (result.webhook.last_error_message) {
+              console.warn("Telegram last error:", result.webhook.last_error_message);
+            }
+          ' "$response"
