@@ -1,0 +1,33 @@
+name: Instagram Reel diagnostic
+
+on:
+  push:
+    paths:
+      - ".github/workflows/instagram-link-diagnostic.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect-public-reel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install yt-dlp and inspect public Reel metadata
+        shell: bash
+        run: |
+          set -uo pipefail
+          python -m pip install --upgrade yt-dlp
+          URL='https://www.instagram.com/reel/DgUnfggxn_w/'
+          echo "Checking public Reel metadata only; no media is downloaded."
+          yt-dlp --ignore-config --no-warnings --skip-download --dump-single-json --no-playlist "$URL" > reel.json 2> reel.stderr
+          STATUS=$?
+          if [ "$STATUS" -eq 0 ]; then
+            node -e 'const x=require("./reel.json"); console.log(JSON.stringify({id:x.id,title:x.title,extractor:x.extractor,availability:x.availability,duration:x.duration,formats:(x.formats||[]).length},null,2))'
+          else
+            echo "yt-dlp exit code: $STATUS"
+            tail -c 6000 reel.stderr || true
+            exit "$STATUS"
+          fi
