@@ -44,7 +44,7 @@ Do not paste access tokens into Telegram or commit them to GitHub.
 3. Optional settings:
    - `MAX_DOWNLOAD_MB` — maximum downloaded file size in MB (default: 45)
    - `YTDLP_COOKIES` — optional Netscape-format cookies for sites that require authentication. Treat this as a sensitive session credential; never commit it or share it.
-   - `YTDLP_PROXY` — optional sticky residential HTTP(S)/SOCKS5 proxy URL. The same proxy is used for PO Token generation and yt-dlp media requests; a rotating proxy that changes IP mid-download can invalidate the video-bound token. Store credentials as an encrypted Vercel environment variable.
+   - `YTDLP_PROXY` — optional sticky residential HTTP(S) proxy URL. The same proxy is used for PO Token generation and yt-dlp media requests; a rotating proxy that changes IP mid-download can invalidate the video-bound token. Store credentials as an encrypted Vercel environment variable. SOCKS5 is not supported by the current PO Token proxy client.
 4. Deploy the project.
 5. Open `https://<your-vercel-domain>/api/setup-page` to register the Telegram webhook. The page calls the setup endpoint automatically.
 
@@ -72,7 +72,10 @@ Telegram allows only one of webhook or polling. `npm start` deletes the webhook,
 - yt-dlp is best-effort. Some platforms require authentication, browser challenges, signatures, or additional dependencies.
 - YouTube may block requests from datacenter IP addresses. Loadify now generates a per-video WebPO token using `bgutils-js` and supplies it to yt-dlp's `mweb` client. This may restore formats that require a GVS PO Token, but it does not guarantee access from a datacenter IP that YouTube has blocked. If the server IP is blocked, configure a sticky residential proxy with `YTDLP_PROXY` so token generation and media requests leave through the same IP. `web_safari` HLS is a further fallback; YouTube can change its behavior or withhold formats. `web_embedded` only works for videos that allow embedding. Cookies may still be needed for account restrictions, and neither tokens nor cookies guarantee access from a blocked IP.
 - yt-dlp failure output is now preserved in Vercel runtime logs; the bot gives more specific messages for bot checks, PO Token failures, and JavaScript challenge errors.
-- Vercel functions have finite execution time and temporary storage. Large or long downloads may time out.
+- Vercel Functions run the downloader inside the function itself; no separate worker/server is required. The yt-dlp Linux executable is downloaded on the first cold invocation into writable `/tmp`, then reused while that instance stays warm. The download is verified against the official release SHA-256 manifest before execution; if verification cannot be completed, the binary is rejected.
+- Vercel Functions have a read-only deployment filesystem and writable `/tmp` scratch space (up to 500 MB). Loadify uses this scratch space for yt-dlp, media files, cookies, and FFmpeg output. Large or concurrent downloads can exhaust scratch space or memory.
+- On the current Hobby plan, the webhook Function has a 300-second maximum duration. The yt-dlp fallback attempts, token generation, optional FFmpeg conversion, and Telegram upload all share that same request budget; a slow platform can still time out.
+- The app's default download cap is 45 MB (configurable up to 49 MB) to leave room below Telegram's hosted Bot API upload ceiling. This is an application/Telegram constraint, not a Vercel 45 MB media limit.
 - The bot uses Telegram's hosted Bot API, so uploads are limited to 50 MB. The default 45 MB download cap leaves room for the multipart upload.
 - FFmpeg conversion can take additional time. If conversion fails, Loadify keeps the original file when possible.
 - Only download content you have the right to access and redistribute. Respect platform terms and copyright rules.
