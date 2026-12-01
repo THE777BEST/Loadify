@@ -1,6 +1,8 @@
 name: Telegram webhook watchdog
 
 on:
+  push:
+    branches: [main]
   schedule:
     - cron: "*/10 * * * *"
   workflow_dispatch:
