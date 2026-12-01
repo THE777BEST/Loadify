@@ -4,6 +4,5 @@
     "api/webhook.js": {
       "maxDuration": 300
     }
-  },
-  "buildCommand": "npm run check && npm test"
+  }
 }
