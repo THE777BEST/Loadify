@@ -27,9 +27,9 @@ test("YouTube fallback timeouts fit within the 300-second function budget", () =
   const plan = getYouTubeFallbackPlan();
   const timeouts = plan.map(item => item.options.timeoutMs);
 
-  assert.deepEqual(timeouts, [65000, 65000, 35000, 35000]);
-  // Reserve 75 seconds for cold binary download, token generation and optional FFmpeg conversion.
-  assert.ok(timeouts.reduce((sum, timeout) => sum + timeout, 0) + 75000 <= 300000);
+  assert.deepEqual(timeouts, [45000, 45000, 20000, 20000]);
+  // Reserve 170 seconds for cold binary verification/download, PO Token generation, FFmpeg and Telegram upload.
+  assert.ok(timeouts.reduce((sum, timeout) => sum + timeout, 0) + 170000 <= 300000);
 });
 
 test("extracts video IDs from supported YouTube URL forms", () => {
