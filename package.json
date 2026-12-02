@@ -2,13 +2,14 @@
   "name": "loadify-telegram-bot",
   "version": "1.0.0",
   "private": true,
-  "description": "Serverless Telegram media downloader bot for Vercel",
+  "description": "Telegram media downloader bot with a persistent VPS worker and optional Vercel webhook",
   "engines": {
     "node": "26.x"
   },
   "scripts": {
-    "start": "node api/local.js",
-    "check": "node --check api/webhook.js && node --check api/setup.js && node --check api/setup-page.js && node --check api/local.js && node --check lib/bot.js && node --check lib/telegram.js && node --check lib/downloader.js && node --check lib/platforms.js && node --check lib/instagram-stories.js && node --check lib/youtube-po-token.js && node --check test/platforms.test.js && node --check test/instagram-stories.test.js && node --check test/youtube-fallbacks.test.js && node --check test/ytdlp-binary.test.js",
+    "start": "node worker.js",
+    "start:vercel": "node api/local.js",
+    "check": "node --check worker.js && node --check api/webhook.js && node --check api/setup.js && node --check api/setup-page.js && node --check lib/bot.js && node --check lib/telegram.js && node --check lib/downloader.js && node --check lib/platforms.js && node --check lib/instagram-stories.js && node --check lib/youtube-po-token.js && node --check test/platforms.test.js && node --check test/instagram-stories.test.js && node --check test/youtube-fallbacks.test.js && node --check test/ytdlp-binary.test.js",
     "test": "node --test"
   },
   "dependencies": {
