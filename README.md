@@ -29,7 +29,6 @@ Required Production variable:
 - TELEGRAM_BOT_TOKEN — token from BotFather.
 
 Recommended Production variable:
-- TELEGRAM_WEBHOOK_SECRET — 1–256 characters, only letters, digits, underscore, or hyphen. If omitted, the app derives an HMAC secret from the bot token.
 
 Optional variables:
 - MAX_DOWNLOAD_MB — maximum downloaded file size in MB (default 45; capped at 49).
