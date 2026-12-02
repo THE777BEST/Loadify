@@ -1,119 +1,65 @@
 # Loadify
 
-Telegram media downloader bot. The production bot runs as a persistent Node.js worker on a VPS using Telegram long polling. It does not require opening a website or keeping a browser tab open.
+Loadify is a Telegram media-downloader bot hosted entirely on **Vercel Functions**. Telegram sends updates to a Vercel webhook. There is no VPS, permanent Node.js worker, PM2 process, or browser tab that must stay open.
+
+## How it runs
+
+1. Telegram stores the webhook URL https://loadify-bbest.vercel.app/api/webhook.
+2. When a user sends a message, Telegram makes an HTTPS POST request to that URL.
+3. Vercel starts api/webhook.js, validates Telegram's secret header, and acknowledges the update.
+4. The function continues processing the message using Vercel waitUntil(), subject to the configured 300-second maximum duration.
+5. The bot downloads media, uploads it to Telegram, and removes temporary files.
+
+Vercel Functions scale down while idle. Telegram wakes the function by calling the webhook when a new update arrives. Do not use long polling or run getUpdates alongside this webhook.
 
 ## Features
 
-- Telegram commands: `/start`, `/help`, and `/about`
+- Telegram commands: /start, /help, and /about
 - Media links from YouTube, Instagram, TikTok, and X/Twitter
-- Platform-aware extraction with yt-dlp and direct-media/Open Graph fallback
-- Prefers H.264/AAC MP4 where available
-- YouTube WebPO token generation and fallback extractors
-- Optional Instagram Stories for the connected professional account (Business/Creator) through Meta Graph API
+- TikTok short-link redirect resolution
+- yt-dlp and direct-media/Open Graph fallback extraction
+- YouTube player-client fallbacks and PO Token generation
 - FFmpeg conversion to H.264/AAC MP4 when possible
-- Temporary media and cookie files are removed after processing
-- No Apify dependency and no secrets committed to source control
+- Optional Instagram Stories for the connected professional account (Business/Creator) through Meta Graph API
+- Temporary media files are removed after processing
 
-## Deploy to a VPS (recommended)
+## Vercel environment variables
 
-The VPS worker uses long polling. It runs continuously in the background and receives Telegram messages directly. No public URL, domain, webhook setup page, or inbound port is required.
+Required Production variable:
+- TELEGRAM_BOT_TOKEN — token from BotFather.
 
-### 1. Requirements
+Recommended Production variable:
+- TELEGRAM_WEBHOOK_SECRET — 1–256 characters, only letters, digits, underscore, or hyphen. If omitted, the app derives an HMAC secret from the bot token.
 
-- Ubuntu 22.04/24.04 VPS (or another Linux server)
-- Node.js 26.x
-- Git
-- Enough disk space for temporary video downloads and FFmpeg
+Optional variables:
+- MAX_DOWNLOAD_MB — maximum downloaded file size in MB (default 45; capped at 49).
+- YTDLP_PROXY — sticky residential HTTP(S) proxy.
+- YTDLP_COOKIES — Netscape-format cookies for sites that require authentication.
+- YTDLP_PATH — optional path to a yt-dlp binary.
+- INSTAGRAM_ACCESS_TOKEN, INSTAGRAM_USER_ID, INSTAGRAM_GRAPH_API_VERSION — Meta Graph API configuration for the connected professional Instagram account.
 
-### 2. Install and configure
+After changing environment variables, redeploy so the functions receive the new values.
 
-```bash
-sudo apt update
-sudo apt install -y git curl ffmpeg
-```
+## Register or verify the Telegram webhook
 
-Install Node.js 26.x using the official NodeSource setup or your preferred Node version manager, then:
+This is normally a one-time setup. Open https://loadify-bbest.vercel.app/api/setup-page and click the webhook check/reconnect button. The endpoint registers the stable production URL and verifies it using Telegram getWebhookInfo. Pending updates are preserved.
 
-```bash
-git clone https://github.com/THE777BEST/Loadify.git
-cd Loadify
-npm install
-cp .env.example .env
-nano .env
-```
+After successful registration, you do not need to revisit this page. Telegram keeps the webhook registered until it is changed or deleted.
 
-Set at least:
+## Local checks
 
-```env
-TELEGRAM_BOT_TOKEN=your_botfather_token
-```
+Run npm install, npm run check, and npm test.
 
-Keep `.env` private. Never commit it or paste the token into chat.
+There is deliberately no npm start polling worker in this repository. Do not run getUpdates polling or call deleteWebhook while using production webhook mode.
 
-### 3. Start it permanently with PM2
+## Operational limits
 
-```bash
-sudo npm install -g pm2
-pm2 start ecosystem.config.cjs
-pm2 save
-pm2 startup
-```
-
-Run the command printed by `pm2 startup` (it creates the system service), then verify:
-
-```bash
-pm2 status
-pm2 logs loadify
-```
-
-PM2 restarts the worker if it crashes and starts it again after a VPS reboot.
-
-### 4. Telegram mode
-
-Telegram supports either a webhook or long polling for a bot, not both. When the VPS worker starts, it calls `deleteWebhook` and begins long polling. From that point, Telegram sends updates to the VPS worker. The Vercel webhook is not used.
-
-You do **not** need to open `/api/setup-page` or any website for the VPS worker to keep running.
-
-## Optional: Vercel webhook mode
-
-The repository retains `api/webhook.js`, `api/setup.js`, and `api/setup-page.js` for deployments that intentionally use Vercel Functions instead of the VPS worker.
-
-To switch back to Vercel webhook mode:
-1. Stop the VPS worker: `pm2 stop loadify`.
-2. Open `https://<your-vercel-domain>/api/setup-page` once to register the webhook again.
-
-Do not run the VPS polling worker and Vercel webhook at the same time.
-
-## Environment variables
-
-Required:
-- `TELEGRAM_BOT_TOKEN` — token from BotFather.
-
-Optional:
-- `MAX_DOWNLOAD_MB` — maximum downloaded file size in MB (default: 45).
-- `YTDLP_COOKIES` — Netscape-format cookies for sites that require authentication. Treat as a sensitive session credential.
-- `YTDLP_PROXY` — sticky residential HTTP(S) proxy. Use the same egress IP for PO Token generation and yt-dlp media requests.
-- `YTDLP_COOKIES_FILE` — path to a Netscape cookies file.
-- `YTDLP_PATH` — path to a specific yt-dlp binary.
-- `LOCAL_MAX_PARALLEL` — simultaneous downloads (default: 2).
-- `INSTAGRAM_ACCESS_TOKEN`, `INSTAGRAM_USER_ID`, `INSTAGRAM_GRAPH_API_VERSION` — optional Meta Graph API configuration for the connected professional Instagram account.
-
-## Instagram Stories limitations
-
-The Stories feature uses Meta's official Instagram Graph API. It can read Stories only for the Instagram professional account (Business or Creator) that authorized the Meta app and is connected to it. It cannot retrieve Stories from arbitrary Instagram profiles.
-
-## Important limitations
-
-- Platform recognition only selects extraction order; it does not guarantee a platform allows downloads.
-- Some platforms require authentication, browser challenges, signatures, or additional dependencies.
-- YouTube may block datacenter IPs. A VPS IP can also be blocked; a sticky residential proxy may be needed. PO Tokens and cookies do not guarantee access.
-- The direct extractor handles direct media URLs and pages exposing standard Open Graph/Twitter video metadata; it is not a universal downloader.
-- The default download cap is 45 MB to leave room below Telegram's hosted Bot API upload ceiling.
+- Vercel Functions are request-driven, not permanently running processes. Telegram webhook delivery wakes the function.
+- The webhook acknowledges quickly; processing continues through waitUntil() and remains subject to the function's 300-second maximum duration. Very slow downloads/uploads can still exceed that limit.
+- Vercel temporary storage is not durable. Downloaded media is stored in the function's temporary directory and removed after use.
+- Serverless invocations can run concurrently. Do not rely on in-memory state for persistent queues, locks, or sessions.
+- The default download cap is 45 MB to stay below Telegram's hosted Bot API upload limit with headroom.
+- YouTube may block datacenter IPs. A proxy or cookies may help, but neither guarantees access.
+- Platform support does not guarantee that a particular post is downloadable.
+- Instagram Stories are available only for the professional account connected to the authorized Meta app, not arbitrary profiles.
 - Only download content you have the right to access and redistribute. Respect platform terms and copyright rules.
-
-## Checks
-
-```bash
-npm run check
-npm test
-```
