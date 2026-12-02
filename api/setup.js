@@ -1,11 +1,6 @@
 const crypto = require("node:crypto");
 
 function getWebhookSecret(token) {
-  const configured = process.env.TELEGRAM_WEBHOOK_SECRET?.trim();
-  if (configured) {
-    if (!/^[A-Za-z0-9_-]{1,256}$/.test(configured)) throw new Error("Invalid TELEGRAM_WEBHOOK_SECRET format.");
-    return configured;
-  }
   return crypto.createHmac("sha256", token).update("loadify:telegram-webhook:v1").digest("hex");
 }
 
@@ -17,15 +12,9 @@ module.exports = async function setup(req, res) {
   const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
   if (!token) return res.status(500).json({ ok: false, error: "TELEGRAM_BOT_TOKEN is not configured" });
 
-  let secret;
-  try { secret = getWebhookSecret(token); }
-  catch (error) {
-    console.error("Webhook secret configuration error:", error.message);
-    return res.status(500).json({ ok: false, error: "Webhook secret configuration is invalid" });
-  }
-
   // Always use the stable production alias, never a preview deployment hostname.
   const baseUrl = "https://loadify-bbest.vercel.app";
+  const secret = getWebhookSecret(token);
   const api = `https://api.telegram.org/bot${token}`;
   try {
     const meResponse = await fetch(`${api}/getMe`, { signal: AbortSignal.timeout(10000) });
@@ -56,4 +45,4 @@ module.exports = async function setup(req, res) {
     console.error("Setup error:", error?.stack || error);
     return res.status(502).json({ ok: false, error: "Could not contact Telegram API" });
   }
-}
+};
