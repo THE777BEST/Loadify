@@ -1,20 +1,38 @@
 # Loadify
 
-Loadify is a Telegram media-downloader bot hosted entirely on **Vercel Functions**. Telegram sends updates to a Vercel webhook. There is no VPS, permanent Node.js worker, PM2 process, or browser tab that must stay open.
+Loadify is a Telegram media-downloader bot. **Railway is the primary production runtime**: a persistent Node.js worker uses Telegram long polling, so no browser tab or manual webhook setup is needed.
 
-## How it runs
+## Railway runtime
 
-1. Telegram stores the webhook URL https://loadify-bbest.vercel.app/api/webhook.
-2. When a user sends a message, Telegram makes an HTTPS POST request to that URL.
-3. Vercel starts api/webhook.js, validates Telegram's secret header, and acknowledges the update.
-4. The function continues processing the message using Vercel waitUntil(), subject to the configured 300-second maximum duration.
-5. The bot downloads media, uploads it to Telegram, and removes temporary files.
+1. Railway deploys this GitHub repository's `main` branch.
+2. The start command runs `npm start` → `node worker.js`.
+3. On startup, the worker validates the bot token and calls Telegram `deleteWebhook` with `drop_pending_updates: false`, preserving queued updates.
+4. The worker continuously calls Telegram `getUpdates` (long polling), then passes each message to the shared `lib/bot.js` handler.
+5. Downloads and temporary media files are processed on the persistent Railway service.
 
-Vercel Functions scale down while idle. Telegram wakes the function by calling the webhook when a new update arrives. Do not use long polling or run getUpdates alongside this webhook.
+**Do not enable the Vercel webhook at the same time as Railway polling.** Telegram supports one update-delivery mode per bot. The Railway worker intentionally removes the webhook when it starts.
+
+## Deploy on Railway
+
+The Railway project is connected to `THE777BEST/Loadify`, branch `main`. Pushes to `main` trigger deployments.
+
+Required Railway Production variable:
+
+- `TELEGRAM_BOT_TOKEN` — token from BotFather.
+
+Optional variables:
+
+- `MAX_DOWNLOAD_MB` — maximum downloaded file size in MB (default 45; capped at 49).
+- `YTDLP_PROXY` — sticky residential HTTP(S) proxy.
+- `YTDLP_COOKIES` — Netscape-format cookies for sites that require authentication.
+- `YTDLP_PATH` — optional path to a yt-dlp binary.
+- `INSTAGRAM_ACCESS_TOKEN`, `INSTAGRAM_USER_ID`, `INSTAGRAM_GRAPH_API_VERSION` — Meta Graph API configuration for the connected professional Instagram account.
+
+Set variables in Railway → Loadify → Variables. Railway redeploys the service after variable changes. The service must remain running for long polling.
 
 ## Features
 
-- Telegram commands: /start, /help, and /about
+- Telegram commands: `/start`, `/help`, and `/about`
 - Media links from YouTube, Instagram, TikTok, and X/Twitter
 - TikTok short-link redirect resolution
 - yt-dlp and direct-media/Open Graph fallback extraction
@@ -23,42 +41,28 @@ Vercel Functions scale down while idle. Telegram wakes the function by calling t
 - Optional Instagram Stories for the connected professional account (Business/Creator) through Meta Graph API
 - Temporary media files are removed after processing
 
-## Vercel environment variables
+## Runtime behavior
 
-Required Production variable:
-- TELEGRAM_BOT_TOKEN — token from BotFather.
+- Long polling uses a 50-second Telegram wait and exponential retry backoff when Telegram/network errors occur.
+- Updates are processed sequentially to avoid duplicate concurrent downloads from one worker.
+- The polling offset advances after each update, including failed messages, so a single bad update cannot block the queue.
+- Railway restarts the process according to its deployment restart policy.
+- The worker validates `TELEGRAM_BOT_TOKEN` at startup and logs the bot username, never the token.
+- The default download cap is 45 MB to stay below Telegram's hosted Bot API upload limit with headroom.
+- YouTube may block datacenter IPs. A proxy or cookies may help in some cases, but neither guarantees access.
+- Instagram Stories are available only for the professional account connected to the authorized Meta app, not arbitrary profiles.
 
-Recommended Production variable:
+## Vercel webhook compatibility
 
-Optional variables:
-- MAX_DOWNLOAD_MB — maximum downloaded file size in MB (default 45; capped at 49).
-- YTDLP_PROXY — sticky residential HTTP(S) proxy.
-- YTDLP_COOKIES — Netscape-format cookies for sites that require authentication.
-- YTDLP_PATH — optional path to a yt-dlp binary.
-- INSTAGRAM_ACCESS_TOKEN, INSTAGRAM_USER_ID, INSTAGRAM_GRAPH_API_VERSION — Meta Graph API configuration for the connected professional Instagram account.
-
-After changing environment variables, redeploy so the functions receive the new values.
-
-## Register or verify the Telegram webhook
-
-This is normally a one-time setup. Open https://loadify-bbest.vercel.app/api/setup-page and click the webhook check/reconnect button. The endpoint registers the stable production URL and verifies it using Telegram getWebhookInfo. Pending updates are preserved.
-
-After successful registration, you do not need to revisit this page. Telegram keeps the webhook registered until it is changed or deleted.
+The `api/webhook.js` and `api/setup.js` files remain for the optional Vercel webhook deployment. Do not register or enable that webhook while the Railway worker is running: it will conflict with `getUpdates` polling. If switching back to Vercel, stop the Railway worker first, then register the webhook.
 
 ## Local checks
 
-Run npm install, npm run check, and npm test.
+```bash
+npm install
+npm run check
+npm test
+npm start
+``
 
-There is deliberately no npm start polling worker in this repository. Do not run getUpdates polling or call deleteWebhook while using production webhook mode.
-
-## Operational limits
-
-- Vercel Functions are request-driven, not permanently running processes. Telegram webhook delivery wakes the function.
-- The webhook acknowledges quickly; processing continues through waitUntil() and remains subject to the function's 300-second maximum duration. Very slow downloads/uploads can still exceed that limit.
-- Vercel temporary storage is not durable. Downloaded media is stored in the function's temporary directory and removed after use.
-- Serverless invocations can run concurrently. Do not rely on in-memory state for persistent queues, locks, or sessions.
-- The default download cap is 45 MB to stay below Telegram's hosted Bot API upload limit with headroom.
-- YouTube may block datacenter IPs. A proxy or cookies may help, but neither guarantees access.
-- Platform support does not guarantee that a particular post is downloadable.
-- Instagram Stories are available only for the professional account connected to the authorized Meta app, not arbitrary profiles.
-- Only download content you have the right to access and redistribute. Respect platform terms and copyright rules.
+Only download content you have the right to access and redistribute. Respect platform terms and copyright rules.
