@@ -94,6 +94,7 @@ Use PM2 instead of systemd, never both for the same worker:
 ~~~bash
 sudo npm install --global pm2
 cd /home/azureuser/Loadify
+set -a; source /etc/loadify/loadify.env; set +a
 pm2 start deploy/ecosystem.config.cjs
 pm2 save
 pm2 startup systemd
