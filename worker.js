@@ -4,6 +4,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { handleUpdate } = require("./lib/bot");
 const { getMe } = require("./lib/telegram");
+const { readOffset, processBatch } = require("./lib/poller");
 
 const TOKEN = String(process.env.TELEGRAM_BOT_TOKEN || "").trim();
 const POLL_TIMEOUT_SECONDS = 50;
@@ -20,36 +21,8 @@ let lockPath = null;
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-async function readOffset() {
-  try {
-    const parsed = JSON.parse(await fs.promises.readFile(STATE_FILE, "utf8"));
-    const value = Number(parsed.offset);
-    if (!Number.isSafeInteger(value) || value < 0) throw new Error("Invalid persisted offset");
-    return value;
-  } catch (error) {
-    if (error.code === "ENOENT") return 0;
-    throw new Error("Polling state is invalid (" + STATE_FILE + "): " + error.message, { cause: error });
-  }
-}
-
-async function persistOffset(nextOffset) {
-  await fs.promises.mkdir(STATE_DIR, { recursive: true, mode: 0o700 });
-  const temporary = STATE_FILE + "." + process.pid + ".tmp";
-  const data = JSON.stringify({ offset: nextOffset, updatedAt: new Date().toISOString() }) + "\n";
-  try {
-    const handle = await fs.promises.open(temporary, "w", 0o600);
-    try { await handle.writeFile(data, "utf8"); await handle.sync(); }
-    finally { await handle.close(); }
-    await fs.promises.rename(temporary, STATE_FILE);
-    await fs.promises.chmod(STATE_FILE, 0o600);
-    try {
-      const directory = await fs.promises.open(STATE_DIR, "r");
-      try { await directory.sync(); } finally { await directory.close(); }
-    } catch {}
-  } catch (error) {
-    await fs.promises.rm(temporary, { force: true }).catch(() => {});
-    throw error;
-  }
+async function loadPollingOffset(stateFile = STATE_FILE) {
+  return readOffset(stateFile);
 }
 
 async function acquireWorkerLock() {
@@ -124,7 +97,8 @@ async function processUpdate(update) {
       if (attempt < 2) await sleep(500 * attempt);
     }
   }
-  if (lastError) console.error("[Loadify] Update " + update.update_id + " failed permanently; acknowledging to avoid a poison-message loop.");
+  if (lastError) throw lastError;
+  if (stopping) throw new Error("Worker is stopping before update completion.");
 }
 
 async function pollOnce() {
@@ -132,17 +106,30 @@ async function pollOnce() {
     offset, limit: BATCH_SIZE, timeout: POLL_TIMEOUT_SECONDS, allowed_updates: ["message"]
   }, POLL_REQUEST_TIMEOUT_MS);
   if (!Array.isArray(updates) || updates.length === 0) return;
-  const ordered = [...updates].sort((a, b) => a.update_id - b.update_id);
-  await Promise.all(ordered.map(processUpdate));
-  const nextOffset = Math.max(offset, Number(ordered[ordered.length - 1].update_id) + 1);
-  await persistOffset(nextOffset);
-  offset = nextOffset;
+  offset = await processBatch(updates, {
+    stateFile: STATE_FILE,
+    currentOffset: offset,
+    concurrency: BATCH_SIZE,
+    handleUpdate: processUpdate
+  });
+}
+
+function shutdown(signal) {
+  if (stopping) return;
+  stopping = true;
+  console.info("[Loadify] " + signal + " received; waiting for current batch to finish.");
+}
+
+function installSignalHandlers() {
+  process.once("SIGTERM", () => shutdown("SIGTERM"));
+  process.once("SIGINT", () => shutdown("SIGINT"));
 }
 
 async function main() {
   if (!TOKEN) throw new Error("TELEGRAM_BOT_TOKEN is missing.");
+  installSignalHandlers();
   await acquireWorkerLock();
-  offset = await readOffset();
+  offset = await loadPollingOffset();
   await cleanupStaleTempFiles();
   const bot = await getMe(TOKEN);
   console.info("[Loadify] Starting @" + bot.username + "; Node " + process.version + "; concurrency=" + BATCH_SIZE);
@@ -161,14 +148,11 @@ async function main() {
   console.info("[Loadify] Polling stopped.");
 }
 
-function shutdown(signal) {
-  if (stopping) return;
-  stopping = true;
-  console.info("[Loadify] " + signal + " received; waiting for current batch to finish.");
+if (require.main === module) {
+  main().catch(error => {
+    console.error("[Loadify] Fatal startup error:", error?.stack || error);
+    process.exitCode = 1;
+  }).finally(releaseWorkerLock);
 }
-process.on("SIGTERM", () => shutdown("SIGTERM"));
-process.on("SIGINT", () => shutdown("SIGINT"));
-main().catch(error => {
-  console.error("[Loadify] Fatal startup error:", error?.stack || error);
-  process.exitCode = 1;
-}).finally(releaseWorkerLock);
+
+module.exports = { main, pollOnce, processUpdate, callTelegram, cleanupStaleTempFiles, acquireWorkerLock, releaseWorkerLock, loadPollingOffset };

@@ -123,7 +123,8 @@ npm start
 - Keep exactly one worker instance for a bot token; Telegram polling does not support competing consumers.
 - The offset file is atomically replaced and fsynced. If a process stops mid-batch, unfinished updates may be delivered again; update processing is therefore at-least-once, not exactly-once.
 - Direct media HTTP requests resolve DNS, reject private/reserved address ranges, pin the resolved address for the connection, and revalidate every redirect.
-- yt-dlp is restricted to recognized platform hosts. Apply outbound network firewall rules as defense in depth because extractors fetch platform-controlled media/CDN URLs.
+- yt-dlp is invoked only for recognized platform hosts. The supplied systemd unit applies outbound IP filters to the worker and its yt-dlp/FFmpeg child processes, denying private, loopback, link-local, shared, multicast and reserved ranges. It permits the local systemd-resolved stub at 127.0.0.53 so DNS resolution continues to work. Keep the systemd unit enabled in production; PM2 alone does not apply these cgroup network filters.
+- Direct HTTP connections independently resolve DNS, reject any mixed public/private DNS answer set, pin the selected public IP for the connection, and revalidate every redirect.
 - The direct downloader streams to disk and enforces the configured size cap while receiving bytes.
 - A 49 MB cap does not guarantee every Telegram media type or account can accept a file of that size. Leave headroom where necessary.
 - YouTube and other platforms can impose IP, authentication, regional, or format restrictions. The bot cannot guarantee extraction for every public URL.
