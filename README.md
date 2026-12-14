@@ -1,68 +1,126 @@
 # Loadify
 
-Loadify is a Telegram media-downloader bot. **Railway is the primary production runtime**: a persistent Node.js worker uses Telegram long polling, so no browser tab or manual webhook setup is needed.
+Loadify is a Telegram media-downloader bot designed for one persistent Linux VPS. It uses Telegram Long Polling only; there is no serverless or web application runtime.
 
-## Railway runtime
+## Runtime architecture
 
-1. Railway deploys this GitHub repository's `main` branch.
-2. The start command runs `npm start` → `node worker.js`.
-3. On startup, the worker validates the bot token and calls Telegram `deleteWebhook` with `drop_pending_updates: false`, preserving queued updates.
-4. The worker continuously calls Telegram `getUpdates` (long polling), then passes each message to the shared `lib/bot.js` handler.
-5. Downloads and temporary media files are processed on the persistent Railway service.
+1. worker.js runs as one persistent Node.js process under systemd or PM2.
+2. Telegram updates are fetched with getUpdates in batches of at most three.
+3. Each batch is processed with bounded concurrency; media downloads are limited per Telegram user.
+4. The polling offset is persisted atomically in LOADIFY_STATE_DIR after the batch finishes.
+5. Media downloads stream to private temporary files, are uploaded to Telegram from disk, and are deleted in finally cleanup.
+6. yt-dlp and FFmpeg run as child processes with hard timeouts and process-group termination.
 
-**Do not enable the Vercel webhook at the same time as Railway polling.** Telegram supports one update-delivery mode per bot. The Railway worker intentionally removes the webhook when it starts.
+## Supported platforms
 
-## Deploy on Railway
+- YouTube
+- Instagram public posts and Reels
+- TikTok, including short links
+- X / Twitter
+- Facebook
+- Pinterest
+- Vimeo
+- Dailymotion
+- LinkedIn
+- Direct public image/video URLs
 
-The Railway project is connected to `THE777BEST/Loadify`, branch `main`. Pushes to `main` trigger deployments.
+Platform extraction is performed by yt-dlp for recognized platforms. Unknown hosts use the direct-media extractor only.
 
-Required Railway Production variable:
+## Requirements
 
-- `TELEGRAM_BOT_TOKEN` — token from BotFather.
+- Ubuntu 24.04 or another supported Linux distribution
+- Node.js 26.x
+- yt-dlp available in PATH or configured with YTDLP_PATH
+- FFmpeg (the npm ffmpeg-static package is used when conversion is required)
+- A Telegram bot token from BotFather
 
-Optional variables:
+## Environment
 
-- `MAX_DOWNLOAD_MB` — maximum downloaded file size in MB (default 45; capped at 49).
-- `YTDLP_PROXY` — sticky residential HTTP(S) proxy.
-- `YTDLP_COOKIES` — Netscape-format cookies for sites that require authentication.
-- `YTDLP_PATH` — optional path to a yt-dlp binary.
-- `INSTAGRAM_ACCESS_TOKEN`, `INSTAGRAM_USER_ID`, `INSTAGRAM_GRAPH_API_VERSION` — Meta Graph API configuration for the connected professional Instagram account.
+Copy .env.example to a private environment file. Required:
 
-Set variables in Railway → Loadify → Variables. Railway redeploys the service after variable changes. The service must remain running for long polling.
+- TELEGRAM_BOT_TOKEN — Telegram bot token.
 
-## Features
+Optional:
 
-- Telegram commands: `/start`, `/help`, and `/about`
-- Media links from YouTube, Instagram, TikTok, and X/Twitter
-- TikTok short-link redirect resolution
-- yt-dlp and direct-media/Open Graph fallback extraction
-- YouTube player-client fallbacks and PO Token generation
-- FFmpeg conversion to H.264/AAC MP4 when possible
-- Optional Instagram Stories for the connected professional account (Business/Creator) through Meta Graph API
-- Temporary media files are removed after processing
+- MAX_DOWNLOAD_MB — download cap, default 45 MB, hard-capped at 49 MB.
+- USER_COOLDOWN_MS — per-user media request cooldown, default 8000 ms.
+- LOADIFY_STATE_DIR — persistent polling-state directory, default ~/.local/state/loadify.
+- YTDLP_COOKIES — Netscape-format cookies content; keep secret.
+- YTDLP_COOKIES_FILE — path to a private Netscape-format cookie file.
+- YTDLP_PROXY — optional HTTP(S) proxy.
+- YTDLP_PATH — optional absolute path to yt-dlp.
 
-## Runtime behavior
+Never commit .env, bot tokens, cookies, or proxy credentials.
 
-- Long polling uses a 50-second Telegram wait and exponential retry backoff when Telegram/network errors occur.
-- Updates are processed sequentially to avoid duplicate concurrent downloads from one worker.
-- The polling offset advances after each update, including failed messages, so a single bad update cannot block the queue.
-- Railway restarts the process according to its deployment restart policy.
-- The worker validates `TELEGRAM_BOT_TOKEN` at startup and logs the bot username, never the token.
-- The default download cap is 45 MB to stay below Telegram's hosted Bot API upload limit with headroom.
-- YouTube may block datacenter IPs. A proxy or cookies may help in some cases, but neither guarantees access.
-- Instagram Stories are available only for the professional account connected to the authorized Meta app, not arbitrary profiles.
+## Install on Azure Ubuntu
 
-## Vercel webhook compatibility
+The following assumes the repository is at /home/azureuser/Loadify and the service account is azureuser.
 
-The `api/webhook.js` and `api/setup.js` files remain for the optional Vercel webhook deployment. Do not register or enable that webhook while the Railway worker is running: it will conflict with `getUpdates` polling. If switching back to Vercel, stop the Railway worker first, then register the webhook.
+~~~bash
+cd /home/azureuser/Loadify
+npm install --no-audit --no-fund
+npm run check
+npm test
+sudo install -d -m 0750 -o root -g azureuser /etc/loadify
+sudo install -m 0640 -o root -g azureuser .env.example /etc/loadify/loadify.env
+sudoedit /etc/loadify/loadify.env
+sudo install -m 0644 deploy/loadify.service /etc/systemd/system/loadify.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now loadify
+sudo systemctl status loadify --no-pager
+~~~
 
-## Local checks
+Set the actual bot token in /etc/loadify/loadify.env before starting the service. Do not paste it into shell history or commit it.
 
-```bash
+## systemd operations
+
+~~~bash
+sudo systemctl restart loadify
+sudo systemctl stop loadify
+sudo systemctl status loadify --no-pager
+sudo journalctl -u loadify -n 200 --no-pager
+sudo journalctl -u loadify -f
+~~~
+
+The service runs as azureuser, restarts on failure, stores polling state in /var/lib/loadify, and uses journald for logs.
+
+## PM2 alternative
+
+Use PM2 instead of systemd, never both for the same worker:
+
+~~~bash
+sudo npm install --global pm2
+cd /home/azureuser/Loadify
+pm2 start deploy/ecosystem.config.cjs
+pm2 save
+pm2 startup systemd
+~~~
+
+Run the exact sudo env PATH=... pm2 startup ... command printed by PM2. Configure TELEGRAM_BOT_TOKEN and other variables in the PM2 environment before starting. For log rotation:
+
+~~~bash
+pm2 install pm2-logrotate
+pm2 set pm2-logrotate:max_size 10M
+pm2 set pm2-logrotate:retain 7
+pm2 set pm2-logrotate:compress true
+~~~
+
+## Development checks
+
+~~~bash
 npm install
 npm run check
 npm test
 npm start
-``
+~~~
 
-Only download content you have the right to access and redistribute. Respect platform terms and copyright rules.
+## Reliability and security notes
+
+- Keep exactly one worker instance for a bot token; Telegram polling does not support competing consumers.
+- The offset file is atomically replaced and fsynced. If a process stops mid-batch, unfinished updates may be delivered again; update processing is therefore at-least-once, not exactly-once.
+- Direct media HTTP requests resolve DNS, reject private/reserved address ranges, pin the resolved address for the connection, and revalidate every redirect.
+- yt-dlp is restricted to recognized platform hosts. Apply outbound network firewall rules as defense in depth because extractors fetch platform-controlled media/CDN URLs.
+- The direct downloader streams to disk and enforces the configured size cap while receiving bytes.
+- A 49 MB cap does not guarantee every Telegram media type or account can accept a file of that size. Leave headroom where necessary.
+- YouTube and other platforms can impose IP, authentication, regional, or format restrictions. The bot cannot guarantee extraction for every public URL.
+- Only download content you have the right to access and redistribute. Respect platform terms and copyright rules.
