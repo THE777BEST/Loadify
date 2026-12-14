@@ -1,0 +1,36 @@
+[Unit]
+Description=Loadify Telegram media downloader
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=azureuser
+Group=azureuser
+WorkingDirectory=/home/azureuser/Loadify
+Environment=NODE_ENV=production
+Environment=PATH=/home/azureuser/.nvm/versions/node/v26.15.0/bin:/home/azureuser/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+Environment=LOADIFY_STATE_DIR=/var/lib/loadify
+EnvironmentFile=/etc/loadify/loadify.env
+ExecStart=/usr/bin/env node /home/azureuser/Loadify/worker.js
+Restart=always
+RestartSec=5
+TimeoutStopSec=90
+KillMode=control-group
+UMask=0077
+LimitNOFILE=4096
+StateDirectory=loadify
+StateDirectoryMode=0700
+PrivateTmp=true
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/var/lib/loadify /tmp
+MemoryHigh=3G
+MemoryMax=4G
+TasksMax=128
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
