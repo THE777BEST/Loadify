@@ -21,6 +21,9 @@ let lockPath = null;
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
+async function loadPollingOffset(stateFile = STATE_FILE) {
+  return readOffset(stateFile);
+}
 
 async function acquireWorkerLock() {
   await fs.promises.mkdir(STATE_DIR, { recursive: true, mode: 0o700 });
@@ -111,10 +114,22 @@ async function pollOnce() {
   });
 }
 
+function shutdown(signal) {
+  if (stopping) return;
+  stopping = true;
+  console.info("[Loadify] " + signal + " received; waiting for current batch to finish.");
+}
+
+function installSignalHandlers() {
+  process.once("SIGTERM", () => shutdown("SIGTERM"));
+  process.once("SIGINT", () => shutdown("SIGINT"));
+}
+
 async function main() {
   if (!TOKEN) throw new Error("TELEGRAM_BOT_TOKEN is missing.");
+  installSignalHandlers();
   await acquireWorkerLock();
-  offset = await readOffset();
+  offset = await loadPollingOffset();
   await cleanupStaleTempFiles();
   const bot = await getMe(TOKEN);
   console.info("[Loadify] Starting @" + bot.username + "; Node " + process.version + "; concurrency=" + BATCH_SIZE);
@@ -133,13 +148,6 @@ async function main() {
   console.info("[Loadify] Polling stopped.");
 }
 
-function shutdown(signal) {
-  if (stopping) return;
-  stopping = true;
-  console.info("[Loadify] " + signal + " received; waiting for current batch to finish.");
-}
-process.on("SIGTERM", () => shutdown("SIGTERM"));
-process.on("SIGINT", () => shutdown("SIGINT"));
 if (require.main === module) {
   main().catch(error => {
     console.error("[Loadify] Fatal startup error:", error?.stack || error);
@@ -147,4 +155,4 @@ if (require.main === module) {
   }).finally(releaseWorkerLock);
 }
 
-module.exports = { main, pollOnce, processUpdate, callTelegram, cleanupStaleTempFiles, acquireWorkerLock, releaseWorkerLock };
+module.exports = { main, pollOnce, processUpdate, callTelegram, cleanupStaleTempFiles, acquireWorkerLock, releaseWorkerLock, loadPollingOffset };
