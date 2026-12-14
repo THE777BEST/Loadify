@@ -58,12 +58,14 @@ async function acquireWorkerLock() {
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const handle = await fs.promises.open(lockPath, "wx", 0o600);
-      await handle.writeFile(String(process.pid) + "\\n");
+      await handle.writeFile(String(process.pid) + "\n");
       await handle.close();
       return;
     } catch (error) {
       if (error.code !== "EEXIST") throw error;
-      const existingPid = Number((await fs.promises.readFile(lockPath, "utf8").catch(() => "")).trim());
+      let lockContents = (await fs.promises.readFile(lockPath, "utf8").catch(() => "")).trim();
+      if (!lockContents) { await sleep(100); lockContents = (await fs.promises.readFile(lockPath, "utf8").catch(() => "")).trim(); }
+      const existingPid = Number(lockContents);
       if (Number.isInteger(existingPid) && existingPid > 0) {
         try { process.kill(existingPid, 0); throw new Error("Another Loadify worker is already running (PID " + existingPid + ")."); }
         catch (checkError) { if (checkError.code !== "ESRCH") throw checkError; }
