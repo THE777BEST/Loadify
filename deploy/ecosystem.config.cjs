@@ -9,7 +9,7 @@ module.exports = {
     restart_delay: 5000,
     max_restarts: 20,
     min_uptime: "10s",
-    kill_timeout: 90000,
+    kill_timeout: 180000,
     listen_timeout: 10000,
     time: true,
     max_memory_restart: "3G",
