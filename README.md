@@ -64,6 +64,9 @@ npm test
 sudo install -d -m 0750 -o root -g azureuser /etc/loadify
 sudo install -m 0640 -o root -g azureuser .env.example /etc/loadify/loadify.env
 sudoedit /etc/loadify/loadify.env
+sudo install -d -m 0755 /etc/systemd/journald.conf.d
+sudo install -m 0644 deploy/journald.conf /etc/systemd/journald.conf.d/loadify.conf
+sudo systemctl restart systemd-journald
 sudo install -m 0644 deploy/loadify.service /etc/systemd/system/loadify.service
 sudo systemctl daemon-reload
 sudo systemctl enable --now loadify
