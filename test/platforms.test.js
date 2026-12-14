@@ -73,3 +73,38 @@ test("does not request redirect resolution for normal TikTok URLs", async () => 
   });
   assert.equal(resolved.hostname, "www.tiktok.com");
 });
+
+
+test("revalidates every redirect and rejects a public URL redirecting to loopback", async () => {
+  const { requestPublic } = require("../lib/downloader");
+  let requestCount = 0;
+  await assert.rejects(
+    requestPublic("https://public.example/media", {}, 0, {
+      resolvePublicAddresses: async () => [{ address: "93.184.216.34", family: 4 }],
+      requestOnce: async () => {
+        requestCount++;
+        return {
+          statusCode: 302,
+          headers: { location: "http://127.0.0.1/latest/meta-data/" },
+          destroy() {}
+        };
+      }
+    }),
+    /Private|reserved/
+  );
+  assert.equal(requestCount, 1);
+});
+
+test("rejects a DNS answer set containing both public and private addresses", async () => {
+  const { requestPublic } = require("../lib/downloader");
+  await assert.rejects(
+    requestPublic("https://mixed.example/media", {}, 0, {
+      resolvePublicAddresses: async () => [
+        { address: "93.184.216.34", family: 4 },
+        { address: "169.254.169.254", family: 4 }
+      ],
+      requestOnce: async () => { throw new Error("request must not be made"); }
+    }),
+    /DNS private/
+  );
+});
