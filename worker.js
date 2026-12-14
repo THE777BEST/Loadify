@@ -1,18 +1,71 @@
+"use strict";
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
 const { handleUpdate } = require("./lib/bot");
-const { telegram, getMe } = require("./lib/telegram");
+const { getMe } = require("./lib/telegram");
 
 const TOKEN = String(process.env.TELEGRAM_BOT_TOKEN || "").trim();
 const POLL_TIMEOUT_SECONDS = 50;
-const RETRY_DELAY_MS = 3000;
-const MAX_RETRY_DELAY_MS = 30000;
-
+const POLL_REQUEST_TIMEOUT_MS = 70_000;
+const RETRY_DELAY_MS = 2_000;
+const MAX_RETRY_DELAY_MS = 30_000;
+const BATCH_SIZE = 3;
+const STATE_DIR = process.env.LOADIFY_STATE_DIR || path.join(os.homedir(), ".local", "state", "loadify");
+const STATE_FILE = path.join(STATE_DIR, "polling-state.json");
+const TEMP_PREFIX = "loadify-";
 let stopping = false;
 let offset = 0;
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-async function callTelegram(method, payload = {}, timeoutMs = 70000) {
-  const response = await fetch(`https://api.telegram.org/bot${TOKEN}/${method}`, {
+async function readOffset() {
+  try {
+    const parsed = JSON.parse(await fs.promises.readFile(STATE_FILE, "utf8"));
+    const value = Number(parsed.offset);
+    if (!Number.isSafeInteger(value) || value < 0) throw new Error("Invalid persisted offset");
+    return value;
+  } catch (error) {
+    if (error.code === "ENOENT") return 0;
+    throw new Error("Polling state is invalid (" + STATE_FILE + "): " + error.message, { cause: error });
+  }
+}
+
+async function persistOffset(nextOffset) {
+  await fs.promises.mkdir(STATE_DIR, { recursive: true, mode: 0o700 });
+  const temporary = STATE_FILE + "." + process.pid + ".tmp";
+  const data = JSON.stringify({ offset: nextOffset, updatedAt: new Date().toISOString() }) + "\n";
+  try {
+    const handle = await fs.promises.open(temporary, "w", 0o600);
+    try { await handle.writeFile(data, "utf8"); await handle.sync(); }
+    finally { await handle.close(); }
+    await fs.promises.rename(temporary, STATE_FILE);
+    await fs.promises.chmod(STATE_FILE, 0o600);
+    try {
+      const directory = await fs.promises.open(STATE_DIR, "r");
+      try { await directory.sync(); } finally { await directory.close(); }
+    } catch {}
+  } catch (error) {
+    await fs.promises.rm(temporary, { force: true }).catch(() => {});
+    throw error;
+  }
+}
+
+async function cleanupStaleTempFiles() {
+  const now = Date.now();
+  const entries = await fs.promises.readdir(os.tmpdir(), { withFileTypes: true }).catch(() => []);
+  for (const entry of entries) {
+    if (!entry.isFile() || !entry.name.startsWith(TEMP_PREFIX)) continue;
+    const file = path.join(os.tmpdir(), entry.name);
+    try {
+      const stat = await fs.promises.stat(file);
+      if (now - stat.mtimeMs > 6 * 60 * 60 * 1000) await fs.promises.rm(file, { force: true });
+    } catch {}
+  }
+}
+
+async function callTelegram(method, payload = {}, timeoutMs = POLL_REQUEST_TIMEOUT_MS) {
+  const response = await fetch("https://api.telegram.org/bot" + TOKEN + "/" + method, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(payload),
@@ -20,58 +73,55 @@ async function callTelegram(method, payload = {}, timeoutMs = 70000) {
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok || !data.ok) {
-    throw new Error(data.description || `Telegram ${method} failed: HTTP ${response.status}`);
+    const retryAfter = Number(data.parameters?.retry_after);
+    const error = new Error(data.description || ("Telegram " + method + " failed: HTTP " + response.status));
+    error.retryAfter = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : null;
+    throw error;
   }
   return data.result;
 }
 
-async function pollOnce() {
-  const updates = await callTelegram("getUpdates", {
-    offset,
-    timeout: POLL_TIMEOUT_SECONDS,
-    allowed_updates: ["message"]
-  }, (POLL_TIMEOUT_SECONDS + 15) * 1000);
-
-  for (const update of updates || []) {
-    if (stopping) break;
-    try {
-      await handleUpdate(update, TOKEN);
-    } catch (error) {
-      console.error(`[Loadify] Update ${update.update_id} failed:`, error?.stack || error);
-    } finally {
-      // Move past this update even if one message failed, so one bad update
-      // cannot block all later messages forever.
-      offset = Math.max(offset, Number(update.update_id) + 1);
+async function processUpdate(update) {
+  let lastError;
+  for (let attempt = 1; attempt <= 2 && !stopping; attempt++) {
+    try { await handleUpdate(update, TOKEN); return; }
+    catch (error) {
+      lastError = error;
+      console.error("[Loadify] Update " + update.update_id + ", attempt " + attempt + " failed:", error?.stack || error);
+      if (attempt < 2) await sleep(500 * attempt);
     }
   }
+  if (lastError) console.error("[Loadify] Update " + update.update_id + " failed permanently; acknowledging to avoid a poison-message loop.");
+}
+
+async function pollOnce() {
+  const updates = await callTelegram("getUpdates", {
+    offset, limit: BATCH_SIZE, timeout: POLL_TIMEOUT_SECONDS, allowed_updates: ["message"]
+  }, POLL_REQUEST_TIMEOUT_MS);
+  if (!Array.isArray(updates) || updates.length === 0) return;
+  const ordered = [...updates].sort((a, b) => a.update_id - b.update_id);
+  await Promise.all(ordered.map(processUpdate));
+  const nextOffset = Math.max(offset, Number(ordered[ordered.length - 1].update_id) + 1);
+  await persistOffset(nextOffset);
+  offset = nextOffset;
 }
 
 async function main() {
-  if (!TOKEN) {
-    console.error("[Loadify] TELEGRAM_BOT_TOKEN is missing.");
-    process.exitCode = 1;
-    return;
-  }
-
+  if (!TOKEN) throw new Error("TELEGRAM_BOT_TOKEN is missing.");
+  offset = await readOffset();
+  await cleanupStaleTempFiles();
   const bot = await getMe(TOKEN);
-  console.info(`[Loadify] Starting @${bot.username} on Railway; Node ${process.version}`);
-
-  // Telegram cannot deliver updates to a webhook and getUpdates polling at
-  // the same time. Preserve queued updates while switching to Railway polling.
-  await callTelegram("deleteWebhook", { drop_pending_updates: false });
-  console.info("[Loadify] Webhook cleared; long polling is active.");
-
+  console.info("[Loadify] Starting @" + bot.username + "; Node " + process.version + "; concurrency=" + BATCH_SIZE);
+  console.info("[Loadify] Long polling enabled; persisted offset=" + offset + "; state=" + STATE_FILE);
   let retryDelay = RETRY_DELAY_MS;
   while (!stopping) {
-    try {
-      await pollOnce();
-      retryDelay = RETRY_DELAY_MS;
-    } catch (error) {
-      console.error("[Loadify] Polling error:", error?.stack || error);
-      if (!stopping) {
-        await sleep(retryDelay);
-        retryDelay = Math.min(MAX_RETRY_DELAY_MS, retryDelay * 2);
-      }
+    try { await pollOnce(); retryDelay = RETRY_DELAY_MS; }
+    catch (error) {
+      if (stopping) break;
+      const delay = error.retryAfter ? error.retryAfter * 1000 : retryDelay;
+      console.error("[Loadify] Polling error; retrying in " + delay + "ms:", error?.stack || error);
+      await sleep(delay);
+      retryDelay = Math.min(MAX_RETRY_DELAY_MS, retryDelay * 2);
     }
   }
   console.info("[Loadify] Polling stopped.");
@@ -80,12 +130,10 @@ async function main() {
 function shutdown(signal) {
   if (stopping) return;
   stopping = true;
-  console.info(`[Loadify] ${signal} received; shutting down.`);
+  console.info("[Loadify] " + signal + " received; waiting for current batch to finish.");
 }
-
 process.on("SIGTERM", () => shutdown("SIGTERM"));
 process.on("SIGINT", () => shutdown("SIGINT"));
-
 main().catch(error => {
   console.error("[Loadify] Fatal startup error:", error?.stack || error);
   process.exitCode = 1;
