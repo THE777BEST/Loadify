@@ -27,7 +27,7 @@ test("does not classify lookalike or unrelated domains", () => {
 test("extractor order prefers yt-dlp for known platforms", () => {
   assert.deepEqual(getExtractorOrder("https://www.youtube.com/watch?v=abc"), ["yt-dlp", "direct"]);
   assert.deepEqual(getExtractorOrder("https://www.instagram.com/reel/abc/"), ["yt-dlp", "direct"]);
-  assert.deepEqual(getExtractorOrder("https://cdn.example.com/video.mp4"), ["direct", "yt-dlp"]);
+  assert.deepEqual(getExtractorOrder("https://cdn.example.com/video.mp4"), ["direct"]);
 });
 
 test("blocks private, loopback, link-local, shared and reserved IPv4 ranges", () => {
