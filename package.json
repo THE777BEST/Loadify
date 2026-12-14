@@ -7,7 +7,7 @@
     "node": "26.x"
   },
   "scripts": {
-    "check": "node --check worker.js && node --check lib/poller.js && node --check lib/bot.js && node --check lib/telegram.js && node --check lib/downloader.js && node --check lib/platforms.js && node --check lib/youtube-po-token.js && node --check test/poller.test.js && node --check test/downloader-security.test.js && node --check test/platforms.test.js && node --check test/youtube-fallbacks.test.js && node --check test/ytdlp-binary.test.js",
+    "check": "node --check worker.js && node --check lib/poller.js && node --check lib/bot.js && node --check lib/telegram.js && node --check lib/downloader.js && node --check lib/platforms.js && node --check lib/youtube-po-token.js && node --check test/poller.test.js && node --check test/downloader-security.test.js && node --check test/platforms.test.js && node --check test/youtube-fallbacks.test.js && node --check test/ytdlp-binary.test.js && node --check test/worker.test.js",
     "test": "node --test",
     "build": "npm run check && npm test",
     "start": "node worker.js"
