@@ -16,6 +16,7 @@ const STATE_FILE = path.join(STATE_DIR, "polling-state.json");
 const TEMP_PREFIX = "loadify-";
 let stopping = false;
 let offset = 0;
+let lockPath = null;
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -49,6 +50,36 @@ async function persistOffset(nextOffset) {
     await fs.promises.rm(temporary, { force: true }).catch(() => {});
     throw error;
   }
+}
+
+async function acquireWorkerLock() {
+  await fs.promises.mkdir(STATE_DIR, { recursive: true, mode: 0o700 });
+  lockPath = path.join(STATE_DIR, "worker.lock");
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const handle = await fs.promises.open(lockPath, "wx", 0o600);
+      await handle.writeFile(String(process.pid) + "\\n");
+      await handle.close();
+      return;
+    } catch (error) {
+      if (error.code !== "EEXIST") throw error;
+      const existingPid = Number((await fs.promises.readFile(lockPath, "utf8").catch(() => "")).trim());
+      if (Number.isInteger(existingPid) && existingPid > 0) {
+        try { process.kill(existingPid, 0); throw new Error("Another Loadify worker is already running (PID " + existingPid + ")."); }
+        catch (checkError) { if (checkError.code !== "ESRCH") throw checkError; }
+      }
+      await fs.promises.rm(lockPath, { force: true });
+    }
+  }
+  throw new Error("Could not acquire the Loadify worker lock.");
+}
+
+async function releaseWorkerLock() {
+  if (!lockPath) return;
+  try {
+    const pid = Number((await fs.promises.readFile(lockPath, "utf8")).trim());
+    if (pid === process.pid) await fs.promises.rm(lockPath, { force: true });
+  } catch {}
 }
 
 async function cleanupStaleTempFiles() {
@@ -108,6 +139,7 @@ async function pollOnce() {
 
 async function main() {
   if (!TOKEN) throw new Error("TELEGRAM_BOT_TOKEN is missing.");
+  await acquireWorkerLock();
   offset = await readOffset();
   await cleanupStaleTempFiles();
   const bot = await getMe(TOKEN);
@@ -137,4 +169,4 @@ process.on("SIGINT", () => shutdown("SIGINT"));
 main().catch(error => {
   console.error("[Loadify] Fatal startup error:", error?.stack || error);
   process.exitCode = 1;
-});
+}).finally(releaseWorkerLock);
