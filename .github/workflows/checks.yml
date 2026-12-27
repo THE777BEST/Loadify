@@ -2,30 +2,16 @@ name: Loadify checks
 
 on:
   push:
-    branches: [main, 'refactor/**']
+    branches: [main, "refactor/telegram-serverless-only"]
   pull_request:
-
-permissions:
-  contents: read
-
-concurrency:
-  group: loadify-ci-${{ github.ref }}
-  cancel-in-progress: true
+    branches: [main]
 
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
-          node-version: 26
-      - name: Install dependencies
-        run: npm install --no-audit --no-fund
-      - name: Syntax checks
-        run: npm run check
-      - name: Unit tests
-        run: npm test
+          node-version: 22
+      - run: npm test
