@@ -5,3 +5,6 @@ node_modules/
 .DS_Store
 *.log
 .loadify-state/
+
+# Telegram Serverless CLI credentials and local state
+.tgcloud/
