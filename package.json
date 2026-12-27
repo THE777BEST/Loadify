@@ -1,24 +1,19 @@
 {
-  "name": "loadify-telegram-bot",
-  "version": "1.0.0",
+  "name": "loadify-telegram-serverless",
+  "version": "2.0.0",
   "private": true,
-  "description": "Telegram media downloader running as a persistent Linux VPS worker",
+  "type": "module",
+  "description": "Loadify bot for Telegram Serverless",
   "engines": {
-    "node": "26.x"
+    "node": ">=18"
   },
   "scripts": {
-    "check": "node --check worker.js && node --check lib/poller.js && node --check lib/bot.js && node --check lib/telegram.js && node --check lib/downloader.js && node --check lib/platforms.js && node --check lib/youtube-po-token.js && node --check test/poller.test.js && node --check test/downloader-security.test.js && node --check test/platforms.test.js && node --check test/youtube-fallbacks.test.js && node --check test/ytdlp-binary.test.js && node --check test/worker.test.js",
     "test": "node --test",
-    "build": "npm run check && npm test",
-    "start": "node worker.js"
+    "serverless:status": "tgcloud status",
+    "serverless:push": "tgcloud push",
+    "serverless:run": "tgcloud run handlers/message"
   },
-  "dependencies": {
-    "ffmpeg-static": "5.2.0",
-    "bgutils-js": "4.0.3",
-    "jsdom": "31.0.1",
-    "undici": "8.14.0"
-  },
-  "allowScripts": {
-    "ffmpeg-static@5.2.0": true
+  "devDependencies": {
+    "@tgcloud/cli": "^0.3.0"
   }
 }
