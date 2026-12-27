@@ -1,6 +1,6 @@
 # Loadify
 
-Loadify is a Telegram media-downloader bot designed for one persistent Linux VPS. It uses Telegram Long Polling only; there is no serverless or web application runtime.
+Loadify has two separate runtimes. The full Telegram media downloader runs on one persistent Linux VPS using long polling. The [Telegram Serverless beta port](SERVERLESS.md) supports commands and direct public photo and MP4 links only. The instructions below apply to the VPS.
 
 ## Runtime architecture
 
